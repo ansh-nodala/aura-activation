@@ -1,71 +1,130 @@
-# AURA-v2-Fast: Native LibTorch / PyTorch ATen C++17 Extension
+# AURA-v2-Fast: Native PyTorch/LibTorch C++17 Extension
 
-Production-grade C++17 integration of **AURA-v2-Fast** directly into PyTorch's ATen C++ Dispatcher (`TORCH_LIBRARY`), supporting **Python PyTorch**, **`torch.compile` / `torch.export`**, and **pure C++ LibTorch** (no Python required).
+This directory builds the native `aura_torch` PyTorch package. It is a separate build target from the standalone C99 kernel in `../python`.
 
-## Micro-Architectural CPU Optimizations
+## Requirements
 
-1. **Zero Transcendentals**: Eliminates `exp`, `tanh`, `log`, and `asinh` completely using shared-radical algebra ($r = 1/\sqrt{1+x^2}$).
-2. **Zero Floating-Point Divisions (`vdivps`) in FP32**: Uses hardware `_mm512_rsqrt14_ps` (AVX-512) / `_mm256_rsqrt_ps` (AVX2) + 1 Newton-Raphson refinement step (`< 2e-6` max error) and the identity $1/\sqrt{\sqrt{q}} = \sqrt{1/\sqrt{q}}$.
-3. **PyTorch Native Thread Pool (`at::parallel_for`)**: Uses `at::internal::GRAIN_SIZE = 32768` so it respects `torch.set_num_threads()` with zero OpenMP thread-pool oversubscription.
-4. **Full Dtype Support (`FP32`, `FP64`, `BF16`, `FP16`)**: `BF16`/`FP16` use 256-float L1-cache-resident stack tiles widened to FP32 SIMD registers (zero heap allocations, AMP-grade accuracy).
-5. **True In-Place Inference (`aura_ops::aura_v2_fast_`)**: Halves memory traffic during inference (`x == y`).
-6. **`Meta` (`FakeTensor`) + `Autograd` Registration**: Full compatibility with `torch.compile`, `torch.export`, and `torch.autograd.gradcheck`.
+- Python 3.9 or newer
+- PyTorch matching the Python environment
+- NumPy
+- GCC/Clang or Microsoft Visual C++
+- `setuptools`, `wheel`, and `ninja` (optional but recommended)
+- CMake 3.18+ only for the standalone LibTorch build
 
-## Verified Hardware Benchmark (Intel Xeon AVX-512, 1,000,000 Float32)
-
-| Kernel | Latency | Throughput | Max Error vs Scalar |
-| :--- | ---: | ---: | ---: |
-| **Forward (Out-of-Place, AVX-512 Zero-Div)** | **`0.239 ms`** | **`4,191.9 M elems/s`** | `1.91e-06` |
-| **Forward (In-Place `x == y`, AVX-512)** | **`0.211 ms`** | **`4,740.5 M elems/s`** | `0.00e+00` |
-| **Backward (Fused Zero-Div AVX-512)** | **`0.347 ms`** | **`2,877.7 M elems/s`** | `5.96e-07` |
-
-*(For reference on the same CPU: NumPy ReLU = `0.408 ms`, NumPy SiLU = `1.890 ms`, SciPy GELU = `11.183 ms`.)*
-
-## Folder Structure
+## Folder layout
 
 ```text
-AURA_v2_LibTorch_CPP/
-├── README.md                        # Architecture & build guide
-├── setup.py                         # Python PyTorch CppExtension build script
-├── CMakeLists.txt                   # Pure C++ LibTorch build script
-├── include/
-│   └── aura_simd_core.hpp           # Header-only zero-div AVX-512 / AVX2+FMA / NEON SIMD engine
-├── csrc/
-│   └── aura_torch_ops.cpp           # TORCH_LIBRARY (CPU, Autograd, Meta) + FP32/FP64/BF16/FP16
-├── aura_torch/
-│   ├── __init__.py                  # Package exports
-│   └── nn.py                        # AURAv2Fast nn.Module, functional API & 1-line model swapper
-├── examples/
-│   └── libtorch_cpp_demo.cpp        # Standalone pure C++ LibTorch training + inference demo
-└── tests/
-    ├── test_simd_core.cpp           # Standalone C++17 SIMD accuracy & speed verifier
-    └── test_pytorch_extension.py    # PyTorch gradcheck, BF16/FP16, torch.compile & speed suite
+cpp-impl/
+├── setup.py                         # Python CppExtension build/install script
+├── CMakeLists.txt                   # Standalone C++ LibTorch build
+├── aura_torch/                      # Python package wrapper
+├── csrc/                            # PyTorch ATen and autograd registrations
+├── include/                         # SIMD implementation
+├── examples/libtorch_cpp_demo.cpp   # Standalone C++ demo
+└── tests/test_pytorch_extension.py  # Verification suite
 ```
 
-## Build & Usage
+## Option 1: Build and install the PyTorch extension
 
-### Option 1: Python PyTorch (Linux / Windows / macOS / Kaggle)
+From the repository root:
+
 ```bash
-cd AURA_v2_LibTorch_CPP
-pip install --no-build-isolation .
-python3 tests/test_pytorch_extension.py
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip setuptools wheel ninja
+python -m pip install numpy torch
+python -m pip install --no-build-isolation ./cpp-impl
 ```
+
+Windows PowerShell:
+
+```powershell
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip setuptools wheel ninja
+python -m pip install numpy torch
+python -m pip install --no-build-isolation .\cpp-impl
+```
+
+Then return to this directory and run the tests:
+
+```bash
+cd cpp-impl
+python tests/test_pytorch_extension.py
+```
+
+A successful test run prints `Native LibTorch C++ SIMD Extension Loaded: True`.
+
+## Usage
 
 ```python
 import torch
-from aura_torch import AURAv2Fast, replace_activations
+from aura_torch import AURAv2Fast, aura_v2_fast, replace_activations
 
-# Drop-in module
-act = AURAv2Fast(inplace=False)
+x = torch.randn(32, 128)
+y = aura_v2_fast(x, inplace=False)
 
-# Or swap every ReLU/GELU/SiLU in any PyTorch / HuggingFace / Whisper model in 1 line:
-num_swapped = replace_activations(my_model)
+model = torch.nn.Sequential(
+    torch.nn.Linear(128, 256),
+    AURAv2Fast(inplace=False),
+    torch.nn.Linear(256, 10),
+)
+
+replace_activations(model, inplace=True)
 ```
 
-### Option 2: Pure C++ LibTorch (Zero Python)
+## Option 2: Standalone C++ LibTorch build
+
+First install or download a LibTorch build and verify it with the same Python PyTorch package where possible:
+
 ```bash
-mkdir build && cd build
-cmake -DCMAKE_PREFIX_PATH=/path/to/libtorch ..
-cmake --build . --config Release -j
-./libtorch_cpp_demo
+python -c "import torch; print(torch.utils.cmake_prefix_path)"
 ```
+
+Linux/macOS:
+
+```bash
+cd cpp-impl
+cmake -S . -B build \
+  -DCMAKE_PREFIX_PATH="$(python -c 'import torch; print(torch.utils.cmake_prefix_path)')" \
+  -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+
+./build/libtorch_cpp_demo
+```
+
+Windows:
+
+```powershell
+cd cpp-impl
+$TorchPrefix = python -c "import torch; print(torch.utils.cmake_prefix_path)"
+cmake -S . -B build -DCMAKE_PREFIX_PATH="$TorchPrefix"
+cmake --build build --config Release --parallel
+.\build\Release\libtorch_cpp_demo.exe
+```
+
+## Direct C++ dispatcher example
+
+```cpp
+static auto aura_op = c10::Dispatcher::singleton()
+    .findSchemaOrThrow("aura_ops::aura_v2_fast", "")
+    .typed<at::Tensor(const at::Tensor&)>();
+
+at::Tensor y = aura_op.call(x);
+```
+
+## Rebuilding after source changes
+
+```bash
+python -m pip uninstall -y aura_torch
+python -m pip install --no-build-isolation --force-reinstall ./
+python tests/test_pytorch_extension.py
+```
+
+## Common build failures
+
+- **Torch not found:** pass the exact prefix printed by `torch.utils.cmake_prefix_path` to CMake.
+- **Python headers missing:** install Python development headers or use the active Conda/venv environment.
+- **Compiler mismatch:** use the compiler supported by your PyTorch or Visual Studio installation.
+- **ABI mismatch:** rebuild with the same PyTorch release and operating system; do not mix PyTorch CPU/CUDA and LibTorch binaries from unrelated releases.
+- **Windows build failure:** install Desktop development with C++ in Visual Studio Build Tools and run CMake from the x64 Developer Command Prompt.
