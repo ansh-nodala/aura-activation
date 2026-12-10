@@ -198,7 +198,7 @@ Measured on Intel Xeon 6985P-C (2 vCPUs, AVX-512), 1,000,000 FP32 elements, aver
 
 ```bash
 git clone https://github.com/ansh-nodala/aura-activation.git
-cd aura-activation/AURA_v2_LibTorch_CPP
+cd aura-activation/cpp-impl
 pip install --no-build-isolation .
 python3 tests/test_pytorch_extension.py
 ```
