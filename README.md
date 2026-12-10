@@ -222,7 +222,7 @@ swapped_layers = replace_activations(model, inplace=False)
 ### 7.2 Pure C++ LibTorch Build (No Python Dependency)
 
 ```bash
-cd aura-activation/AURA_v2_LibTorch_CPP
+cd aura-activation/cpp-impl
 mkdir build && cd build
 cmake -DCMAKE_PREFIX_PATH=/path/to/libtorch ..
 cmake --build . --config Release -j
@@ -240,7 +240,7 @@ at::Tensor y = aura_op.call(x);
 ### 7.3 Standalone C99 SIMD Kernel and Benchmark Reproduction
 
 ```bash
-cd aura-activation/AURA_v2_CPU_Optimized/src/c_cpu
+cd aura-activation/python/src/c_cpu
 make
 cd ../../benchmarks
 python3 bench_cpu_speed_and_parity.py
