@@ -254,7 +254,7 @@ python3 bench_cpu_speed_and_parity.py
 aura-activation/
 ├── README.md                                  # Technical documentation and research overview
 ├── AURA_v2_Research_Paper.pdf                 # 7-page preprint paper with embedded vector figures
-├── AURA_v2_CPU_Optimized/                     # Diagnostic research, C99 SIMD kernel, and benchmarks
+├── python/                     # Diagnostic research, C99 SIMD kernel, and benchmarks
 │   ├── README.md
 │   ├── docs/
 │   │   └── FORMULAS_AND_MATH.md               # Derivations, constants, and Poincare proofs
@@ -276,7 +276,7 @@ aura-activation/
 │       ├── aura_research_4k_ultra_crisp.png   # 4K UHD (3840x2160) 6-panel figure
 │       ├── aura_cpu_optimization_vector.pdf   # Lossless CPU optimization Vector PDF
 │       └── aura_cpu_optimization_4k.png       # 4K UHD (3840x2160) CPU optimization figure
-└── AURA_v2_LibTorch_CPP/                      # Production PyTorch / LibTorch C++17 extension
+└── cpp-impl/                      # Production PyTorch / LibTorch C++17 extension
     ├── README.md
     ├── setup.py                               # Python CppExtension build script
     ├── CMakeLists.txt                         # Pure C++ LibTorch CMake build script
